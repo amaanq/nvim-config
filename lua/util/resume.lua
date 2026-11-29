@@ -4,7 +4,7 @@
 -- in a snacks terminal comes back in the same slot.
 local M = {}
 
--- persistence only saves on VimLeavePre, which a hangup skips, so keep the
+-- persistence only saves on VimLeavePre, which a SIGKILL skips, so keep the
 -- session fresh while editing.
 local SAVE_DELAY_MS = 2000
 -- The protocol's replay window for a report's timestamp.
@@ -166,9 +166,13 @@ function M.setup()
       end
     end,
   })
+  -- A hangup also runs VimLeavePre, after the UI has detached, and must keep the records.
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = group,
     callback = function()
+      if #vim.api.nvim_list_uis() == 0 then
+        return
+      end
       os.remove(state_file(instance))
       send("clear=1")
     end,
