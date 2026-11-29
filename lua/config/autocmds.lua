@@ -300,3 +300,54 @@ reopen_explorer()
 
 require("util.herdr").setup()
 require("util.resume").setup()
+
+-- report the working directory (OSC 7) so the terminal's tab label follows :cd
+local function report_cwd()
+  vim.api.nvim_ui_send(("\27]7;file://%s%s\27\\"):format(vim.uv.os_gethostname(), vim.fn.getcwd()))
+end
+vim.api.nvim_create_autocmd("DirChanged", { callback = report_cwd })
+report_cwd()
+
+-- beer reads a tab's status dot from the `tab_status` user variable (OSC 1337 SetUserVar), which nvim
+-- would swallow, so forward the most urgent status among this nvim's terminals.
+if vim.env.TERM_PROGRAM == "beer" then
+  local rank = { waiting = 3, running = 2, done = 1 }
+  local statuses = {} ---@type table<integer, string>
+  local shown = ""
+
+  local function forward()
+    local best = ""
+    for _, status in pairs(statuses) do
+      if (rank[status] or 0) > (rank[best] or 0) then
+        best = status
+      end
+    end
+    if best ~= shown then
+      shown = best
+      vim.api.nvim_ui_send(("\27]1337;SetUserVar=tab_status=%s\7"):format(vim.base64.encode(best)))
+    end
+  end
+
+  local group = vim.api.nvim_create_augroup("beer_tab_status", { clear = true })
+  vim.api.nvim_create_autocmd("TermRequest", {
+    group = group,
+    callback = function(args)
+      local value = args.data.sequence:match("^\27%]1337;SetUserVar=tab_status=([%w+/=]*)")
+      if not value then
+        return
+      end
+      local ok, status = pcall(vim.base64.decode, value)
+      statuses[args.buf] = ok and status ~= "" and status or nil
+      forward()
+    end,
+  })
+  vim.api.nvim_create_autocmd({ "TermClose", "BufWipeout" }, {
+    group = group,
+    callback = function(args)
+      if statuses[args.buf] then
+        statuses[args.buf] = nil
+        forward()
+      end
+    end,
+  })
+end
