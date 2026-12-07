@@ -29,6 +29,10 @@ local function state_file(id)
   return vim.fs.joinpath(vim.fn.stdpath("state"), "program-resume", id .. ".json")
 end
 
+local function project_file(cwd)
+  return state_file("project-" .. vim.fn.sha256(cwd):sub(1, 32))
+end
+
 local function send(pairs)
   local body = ("pid=%d:time=%d:%s"):format(vim.fn.getpid(), os.time(), pairs)
   local mac = vim.fn.sha256(body .. ":" .. token)
@@ -93,8 +97,7 @@ local function on_request(buf, sequence)
   write_terminals()
 end
 
-local function resurrect_terminals(id)
-  local path = state_file(id)
+local function resurrect_terminals(path)
   local ok, lines = pcall(vim.fn.readfile, path)
   if not ok or #lines == 0 then
     return
@@ -173,14 +176,26 @@ function M.setup()
       if #vim.api.nvim_list_uis() == 0 then
         return
       end
-      os.remove(state_file(instance))
+      local project = project_file(vim.fn.getcwd())
+      if not os.rename(state_file(instance), project) then
+        os.remove(project)
+      end
       send("clear=1")
+    end,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "PersistenceLoadPost",
+    callback = function()
+      vim.defer_fn(function()
+        resurrect_terminals(project_file(vim.fn.getcwd()))
+      end, 150)
     end,
   })
   report()
   if restored then
     vim.defer_fn(function()
-      resurrect_terminals(restored)
+      resurrect_terminals(state_file(restored))
     end, 150)
   end
 end
