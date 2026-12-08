@@ -199,6 +199,7 @@
               pkgs.vimPlugins.nvim-treesitter-textobjects
               pkgs.vimPlugins.nvim-ts-autotag
               pkgs.vimPlugins.persistence-nvim
+              pkgs.vimPlugins.plenary-nvim
               pkgs.vimPlugins.SchemaStore-nvim
               # pkgs.vimPlugins.snacks-nvim
               pkgs.vimPlugins.tokyonight-nvim
